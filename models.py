@@ -122,6 +122,97 @@ class LSTM(nn.Module):
         return self.fc(out)
 
 
+
+
+
+
+
+# ********************************************* CNN + LSTM *************************************************
+
+class CNN_LSTM(nn.Module):
+    def __init__(self, num_classes=8):
+        super().__init__()
+
+        # -------- CNN FEATURE EXTRACTOR --------
+        self.conv1=nn.Sequential(
+           nn.Conv2d(
+               in_channels=1,
+               out_channels=16, #this means we are applying 16 filter
+               kernel_size=3,
+               stride=1,
+               padding=1
+           ),
+           nn.ReLU(),
+           nn.MaxPool2d(kernel_size=2)
+        )
+
+        self.conv2=nn.Sequential(
+           nn.Conv2d(
+               in_channels=16,
+               out_channels=32, 
+               kernel_size=3,
+               stride=1,
+               padding=1
+           ),
+           nn.ReLU(),
+           nn.MaxPool2d(kernel_size=2)
+        ) 
+        self.conv3=nn.Sequential(
+           nn.Conv2d(
+               in_channels=32,
+               out_channels=64, 
+               kernel_size=3,
+               stride=1,
+               padding=1
+           ),
+           nn.ReLU(),
+           nn.MaxPool2d(kernel_size=2)
+        ) 
+
+        
+
+        # -------- LSTM --------
+        self.lstm = nn.LSTM(
+            input_size=64 * 16,   # channels × mel
+            hidden_size=512,
+            num_layers=2,
+            batch_first=True,
+            bidirectional=True,
+        )
+
+        # -------- CLASSIFIER --------
+        self.fc = nn.Sequential(
+            nn.Linear(512 * 2, 512),  # hiddenSize*2 because bidirectional
+            nn.ReLU(),
+            nn.Linear(512,512),
+            nn.ReLU(),
+            nn.Linear(512, num_classes)
+        )
+
+    def forward(self, x):
+        # CNN
+        x = self.conv1(x)
+        x = self.conv2(x)
+        x = self.conv3(x)
+        
+
+        # x shape: (batch, channel, mel , time)
+
+        # Prepare for LSTM
+        x = x.permute(0, 3, 1, 2)     # (batch, time, channels, mel)
+        x = x.contiguous().view(x.size(0), x.size(1), -1)   # (batch, time, 64*16)
+
+        
+        x, _ = self.lstm(x)# passed through LSTM
+
+        x = x[:, -1, :]# Use last time step
+
+        # Classification
+        x = self.fc(x)
+        return x
+
+
+
 if __name__=="__main__":
 
     if torch.cuda.is_available():
